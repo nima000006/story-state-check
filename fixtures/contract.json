@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "components": {
+    "dashboard-orders-table": ["default", "loading", "empty", "error"]
+  }
+}

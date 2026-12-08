@@ -1,0 +1,8 @@
+{
+  "v": 5,
+  "entries": {
+    "dashboard-orders-table--default": { "id": "dashboard-orders-table--default", "type": "story" },
+    "dashboard-orders-table--loading": { "id": "dashboard-orders-table--loading", "type": "story" },
+    "dashboard-orders-table--empty": { "id": "dashboard-orders-table--empty", "type": "story" }
+  }
+}
