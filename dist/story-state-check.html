@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Story State Check</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f3eb;color:#172520;font:16px/1.65 system-ui,sans-serif}
+main{width:min(920px,100% - 32px);margin:48px auto} h1{font-size:clamp(2rem,7vw,4.2rem);line-height:1.04;letter-spacing:-.05em;margin:.2rem 0 1rem}
+.eyebrow{letter-spacing:.18em;font:700 12px monospace;color:#12654e} .panel{border:1px solid #d5dacd;border-radius:20px;padding:clamp(16px,4vw,27px);background:#fff;margin-top:22px;box-shadow:0 12px 30px #17252008}
+.inputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:20px 0}
+label{display:block;font-weight:650} textarea{display:block;width:100%;margin-top:8px;min-height:180px;padding:12px;border:1px solid #bac7bc;border-radius:10px;background:#f9fbf7;color:#172520;font:13px/1.5 monospace;resize:vertical}
+.controls{display:flex;flex-wrap:wrap;gap:8px} button{border:1px solid #96ab9c;border-radius:9px;padding:8px 13px;background:#fff;color:#172520;font:inherit;cursor:pointer}
+button:hover{background:#e8f4eb} button.primary{background:#145a47;color:#fff;border-color:#145a47} button.primary:hover{background:#08382b}
+button:focus-visible,textarea:focus-visible{outline:3px solid #16664f;outline-offset:3px}.result{border-left:4px solid #7f9a89;padding:12px 15px;background:#f3f8f2;border-radius:8px;overflow-wrap:anywhere;white-space:pre-wrap} .result[data-code="0"]{border-left-color:#137449}.result[data-code="1"],.result[data-code="2"]{border-left-color:#b9441c;background:#fff5ee}
+small{display:block;color:#35473d}.subtle{max-width:62ch}.meta{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.meta h2{margin:0}.meta code{color:#145a47}.hint{margin:.5rem 0 0}
+@media(max-width:640px){main{margin:24px auto}.inputs{grid-template-columns:1fr}textarea{min-height:130px}}
+</style>
+<main>
+<header>
+<div class="eyebrow" dir="ltr">FRONTEND QA / LOCAL TOOL</div>
+<h1 dir="ltr">Story State Check</h1>
+<p class="subtle">همهٔ تست‌ها ممکنه سبز باشن، ولی سناریوی خطا اصلاً Story نداشته باشه. خروجی Storybook رو با فهرست حالت‌های اجباری مقایسه کن.</p>
+</header>
+<section class="panel" aria-label="بررسی حالت‌ها">
+<div class="controls">
+<button type="button" id="missing">نمونهٔ ناقص</button>
+<button type="button" id="complete">نمونهٔ کامل</button>
+</div>
+<div class="inputs">
+<label><bdi>Storybook index.json</bdi><textarea id="index" dir="ltr" spellcheck="false" maxlength="10485760"></textarea></label>
+<label><bdi>Story contract</bdi><textarea id="contract" dir="ltr" spellcheck="false" maxlength="10485760"></textarea></label>
+</div>
+<button type="button" class="primary" id="run">بررسی حالت‌ها</button>
+<small class="hint">می‌تونی JSON خودت رو هم جایگزین کنی. هیچ داده‌ای از این صفحه ارسال نمی‌شه.</small>
+</section>
+<section class="panel">
+<div class="meta"><h2>نتیجه</h2><code id="exit" dir="ltr"></code></div>
+<pre id="result" class="result" dir="ltr" aria-live="polite"></pre>
+<small>وجود Story بررسی می‌شه، نه درست‌بودن سناریو یا نتیجهٔ تست اون.</small>
+</section>
+</main>
+<script>
+                                           
+                                                                                
+                      
+                            
+                  
+                 
+                         
+ 
+
+const MAX_COMPONENTS = 5_000
+const MAX_STATES = 50
+const idSegment = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+
+function record(value         , label        )               {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new Error(`${label} must be a JSON object`)
+  }
+  return value                
+}
+
+function checkStates(indexInput         , contractInput         )         {
+  const index = record(indexInput, 'Storybook index')
+  if (index.v !== 5) throw new Error('Unsupported Storybook index version; expected v: 5')
+  const entries = record(index.entries, 'Storybook index.entries')
+  const ids = new Set        ()
+  for (const [id, value] of Object.entries(entries)) {
+    const entry = record(value, `Storybook entry ${id}`)
+    if (entry.id !== id || (entry.type !== 'story' && entry.type !== 'docs')) {
+      throw new Error(`Invalid Storybook entry ${id}: expected matching id and story/docs type`)
+    }
+    if (entry.type === 'story') ids.add(id)
+  }
+
+  const contract = record(contractInput, 'Contract')
+  if (contract.version !== 1) throw new Error('Unsupported contract version; expected version: 1')
+  const components = Object.entries(record(contract.components, 'Contract components'))
+  if (!components.length || components.length > MAX_COMPONENTS) {
+    throw new Error(`Contract must contain 1–${MAX_COMPONENTS} components`)
+  }
+
+  let expected = 0
+  const missing                 = []
+  for (const [component, states] of components.sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) {
+    if (!idSegment.test(component)) throw new Error(`Invalid component ID prefix: ${component}`)
+    if (!Array.isArray(states) || !states.length || states.length > MAX_STATES) {
+      throw new Error(`Component ${component} must have 1–${MAX_STATES} required states`)
+    }
+    const seen = new Set        ()
+    for (const state of states) {
+      if (typeof state !== 'string' || !idSegment.test(state)) {
+        throw new Error(`Invalid state ID suffix for ${component}`)
+      }
+      if (seen.has(state)) throw new Error(`Duplicate state ${state} for ${component}`)
+      seen.add(state)
+    }
+    for (const state of [...seen].sort()) {
+      expected++
+      const storyId = `${component}--${state}`
+      if (!ids.has(storyId)) missing.push({ component, state, storyId })
+    }
+  }
+  return { status: missing.length ? 'missing' : 'pass', expected, present: expected - missing.length, missing }
+}
+
+function formatReport(report        )         {
+  const summary = report.status === 'pass'
+    ? `PASS · ${report.present}/${report.expected} required stories found.`
+    : `MISSING · ${report.present}/${report.expected} required stories found.`
+  return [summary, ...report.missing.map(({ storyId }) => `  - ${storyId}`)].join('\n')
+}
+
+const samples = {"contract":{"version":1,"components":{"dashboard-orders-table":["default","loading","empty","error"]}},"missing":{"v":5,"entries":{"dashboard-orders-table--default":{"id":"dashboard-orders-table--default","type":"story"},"dashboard-orders-table--loading":{"id":"dashboard-orders-table--loading","type":"story"},"dashboard-orders-table--empty":{"id":"dashboard-orders-table--empty","type":"story"}}},"complete":{"v":5,"entries":{"dashboard-orders-table--default":{"id":"dashboard-orders-table--default","type":"story"},"dashboard-orders-table--loading":{"id":"dashboard-orders-table--loading","type":"story"},"dashboard-orders-table--empty":{"id":"dashboard-orders-table--empty","type":"story"},"dashboard-orders-table--error":{"id":"dashboard-orders-table--error","type":"story"}}}};
+const byId = id => document.getElementById(id)
+const indexField = byId('index')
+const contractField = byId('contract')
+const resultNode = byId('result')
+function run() {
+  let code = 2
+  try {
+    const report = checkStates(JSON.parse(indexField.value.replace(/^\uFEFF/, '')), JSON.parse(contractField.value.replace(/^\uFEFF/, '')))
+    code = report.status === 'pass' ? 0 : 1
+    resultNode.textContent = formatReport(report)
+  } catch (error) {
+    resultNode.textContent = 'ERROR · ' + error.message
+  }
+  resultNode.dataset.code = code
+  byId('exit').textContent = 'CLI exit code: ' + code
+}
+function showSample(key) {
+  indexField.value = JSON.stringify(samples[key], null, 2)
+  contractField.value = JSON.stringify(samples.contract, null, 2)
+  run()
+}
+byId('missing').addEventListener('click', () => showSample('missing'))
+byId('complete').addEventListener('click', () => showSample('complete'))
+byId('run').addEventListener('click', run)
+showSample('missing')
+</script>
+</html>

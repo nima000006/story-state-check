@@ -1,0 +1,21 @@
+{
+  "name": "story-state-check",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Check required UI stories against a built Storybook v5 index.",
+  "bin": {"story-state-check": "./dist/story-state-check.mjs"},
+  "engines": {"node": ">=22.18.0"},
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "npm run build && node --test",
+    "verify:storybook": "node scripts/verify-storybook.mjs"
+  },
+  "devDependencies": {
+    "@storybook/react-vite": "10.6.10",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "storybook": "10.6.10",
+    "vite": "7.3.8"
+  }
+}
